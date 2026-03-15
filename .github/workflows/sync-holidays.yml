@@ -1,0 +1,47 @@
+name: "Sync Holidays & Leaves"
+
+on:
+  schedule:
+    # Weekly on Sunday at 18:00 UTC — keeps the holiday cache fresh
+    - cron: "0 18 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GREYTHR_URL: ${{ secrets.GREYTHR_URL }}
+  GREYTHR_EMPLOYEE_ID: ${{ secrets.GREYTHR_EMPLOYEE_ID }}
+  GREYTHR_PASSWORD: ${{ secrets.GREYTHR_PASSWORD }}
+  DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+  HEADLESS: "true"
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          playwright install webkit
+          playwright install-deps webkit
+
+      - name: Sync holidays and leaves
+        run: python -m src.main sync_holidays
+
+      - name: Commit updated holiday cache
+        run: |
+          git config user.name "greytHR Bot"
+          git config user.email "bot@greythr-automation.local"
+          git add config/holidays.json
+          git diff --cached --quiet || git commit -m "sync: holidays updated $(date +'%Y-%m-%d')"
+          git push

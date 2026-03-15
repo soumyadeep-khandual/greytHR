@@ -1,0 +1,37 @@
+name: "greytHR Sign Out"
+
+on:
+  schedule:
+    # Runs Mon-Fri at ~13:00 UTC (18:30 IST).
+    # The Python script adds its own random jitter on top.
+    - cron: "0 13 * * 1-5"
+  workflow_dispatch: # Allow manual trigger
+
+env:
+  GREYTHR_URL: ${{ secrets.GREYTHR_URL }}
+  GREYTHR_EMPLOYEE_ID: ${{ secrets.GREYTHR_EMPLOYEE_ID }}
+  GREYTHR_PASSWORD: ${{ secrets.GREYTHR_PASSWORD }}
+  DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+  HEADLESS: "true"
+
+jobs:
+  sign-out:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          playwright install webkit
+          playwright install-deps webkit
+
+      - name: Run sign-out
+        run: python -m src.main sign_out
