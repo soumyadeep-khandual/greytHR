@@ -68,8 +68,8 @@ The workflows run automatically:
 
 | Workflow | Schedule (UTC) | IST Equivalent |
 |---|---|---|
-| Sign In | Mon–Fri 04:00 | ~09:30 IST |
-| Sign Out | Mon–Fri 13:00 | ~18:30 IST |
+| Sign In | Mon–Fri 03:30 | ~09:00 IST |
+| Sign Out | Mon–Fri 13:30 | ~19:00 IST |
 | Sync Holidays | Sunday 18:00 | ~23:30 IST |
 
 > GitHub Actions cron can have up to 15 min of delay. The script adds its own random jitter on top.
@@ -80,8 +80,8 @@ All settings via environment variables (see `src/config.py`):
 
 | Variable | Default | Description |
 |---|---|---|
-| `SIGN_IN_JITTER_MINUTES` | `15` | Random delay before sign-in (minutes) |
-| `SIGN_OUT_JITTER_MINUTES` | `15` | Random delay before sign-out (minutes) |
+| `SIGN_IN_JITTER_MINUTES` | `5` | Random delay before sign-in (minutes) |
+| `SIGN_OUT_JITTER_MINUTES` | `5` | Random delay before sign-out (minutes) |
 | `HEADLESS` | `true` | Run browser without GUI |
 | `SLOW_MO` | `100` | Delay between browser actions (ms) |
 | `TIMEOUT` | `30000` | Page/element timeout (ms) |

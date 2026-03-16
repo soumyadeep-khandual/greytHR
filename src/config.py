@@ -16,8 +16,8 @@ GREYTHR_PASSWORD = os.getenv("GREYTHR_PASSWORD", "")
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL", "")
 
 # ── Jitter (random delay in minutes before clicking) ─────────────
-SIGN_IN_JITTER_MINUTES = int(os.getenv("SIGN_IN_JITTER_MINUTES", "15"))
-SIGN_OUT_JITTER_MINUTES = int(os.getenv("SIGN_OUT_JITTER_MINUTES", "15"))
+SIGN_IN_JITTER_MINUTES = int(os.getenv("SIGN_IN_JITTER_MINUTES", "5"))
+SIGN_OUT_JITTER_MINUTES = int(os.getenv("SIGN_OUT_JITTER_MINUTES", "5"))
 
 # ── Paths ─────────────────────────────────────────────────────────
 LOG_DIR = os.path.join(os.path.dirname(__file__), "..", "logs")
