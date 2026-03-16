@@ -146,6 +146,38 @@ class GreytHRClient:
     def sign_out(self) -> bool:
         return self._click_attendance_button("Sign Out")
 
+    def is_signed_in(self) -> bool:
+        """True if 'Sign Out' button is visible (already clocked in)."""
+        return self._has_attendance_button("Sign Out")
+
+    def is_signed_out(self) -> bool:
+        """True if 'Sign In' button is visible (not yet clocked in)."""
+        return self._has_attendance_button("Sign In")
+
+    def _has_attendance_button(self, text: str) -> bool:
+        """Check if an attendance button with the given text exists on the dashboard."""
+        for selector in [
+            f"gt-attendance-info gt-button button:has-text('{text}')",
+            f"gt-button button:has-text('{text}')",
+        ]:
+            try:
+                if self.page.locator(selector).count() > 0:
+                    return True
+            except Exception:
+                pass
+        try:
+            return self.page.evaluate(f"""
+                () => {{
+                    for (const gtBtn of document.querySelectorAll('gt-button')) {{
+                        const btn = gtBtn.shadowRoot?.querySelector('button');
+                        if (btn && btn.textContent.trim() === '{text}') return true;
+                    }}
+                    return false;
+                }}
+            """)
+        except Exception:
+            return False
+
     def _click_attendance_button(self, action_text: str) -> bool:
         """Click Sign In / Sign Out inside the Shadow DOM attendance widget."""
 

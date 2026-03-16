@@ -36,13 +36,11 @@ logging.basicConfig(
 logger = logging.getLogger("greythr-automation")
 
 
-# ── core attendance flow ─────────────────────────────────────────
+# ── core attendance flows ────────────────────────────────────────
 
-def _run_attendance(action: str, skip_delay: bool):
-    """Shared sign-in / sign-out flow."""
-    jitter = SIGN_IN_JITTER_MINUTES if action == "sign_in" else SIGN_OUT_JITTER_MINUTES
-    label = action.replace("_", " ").title()
-    logger.info("=== %s flow started ===", label)
+def _run_sign_in(skip_delay: bool):
+    """Sign-in: check holidays/leaves, apply jitter, then click."""
+    logger.info("=== Sign In flow started ===")
 
     with GreytHRClient() as client:
         client.login()
@@ -54,25 +52,57 @@ def _run_attendance(action: str, skip_delay: bool):
 
         skip, reason = should_skip_today(holidays, leaves)
         if skip:
-            logger.info("Skipping %s: %s", action, reason)
-            send_discord(action, False, reason=f"skipped: {reason}")
+            logger.info("Skipping sign-in: %s", reason)
+            send_discord("sign_in", False, reason=f"skipped: {reason}")
+            return
+
+        if not client.is_signed_out():
+            logger.info("Already signed in — skipping sign-in")
+            send_discord("sign_in", False, reason="skipped: already signed in")
             return
 
         if not skip_delay:
-            delay = random.randint(0, jitter * 60)
+            delay = random.randint(0, SIGN_IN_JITTER_MINUTES * 60)
             logger.info("Random delay: %d s (%.1f min)", delay, delay / 60)
             time.sleep(delay)
 
-        # Re-navigate in case session timed out during delay
         client.page.goto(client.page.url, wait_until="networkidle")
-        success = getattr(client, action)()  # client.sign_in() or client.sign_out()
+        success = client.sign_in()
 
         if success:
-            logger.info("%s successful", label)
-            send_discord(action, True)
+            logger.info("Sign-in successful")
+            send_discord("sign_in", True)
         else:
-            logger.error("%s FAILED", label)
-            send_discord(action, False, reason="button not found")
+            logger.error("Sign-in FAILED")
+            send_discord("sign_in", False, reason="button not found")
+
+
+def _run_sign_out(skip_delay: bool):
+    """Sign-out: only proceed if already signed in. No holiday/leave checks."""
+    logger.info("=== Sign Out flow started ===")
+
+    with GreytHRClient() as client:
+        client.login()
+
+        if not client.is_signed_in():
+            logger.info("Not signed in — skipping sign-out")
+            send_discord("sign_out", False, reason="skipped: not signed in")
+            return
+
+        if not skip_delay:
+            delay = random.randint(0, SIGN_OUT_JITTER_MINUTES * 60)
+            logger.info("Random delay: %d s (%.1f min)", delay, delay / 60)
+            time.sleep(delay)
+
+        client.page.goto(client.page.url, wait_until="networkidle")
+        success = client.sign_out()
+
+        if success:
+            logger.info("Sign-out successful")
+            send_discord("sign_out", True)
+        else:
+            logger.error("Sign-out FAILED")
+            send_discord("sign_out", False, reason="button not found")
 
 
 # ── commands ─────────────────────────────────────────────────────
@@ -126,8 +156,8 @@ def main():
     args = parser.parse_args()
 
     commands = {
-        "sign_in": lambda: _run_attendance("sign_in", args.no_delay),
-        "sign_out": lambda: _run_attendance("sign_out", args.no_delay),
+        "sign_in": lambda: _run_sign_in(args.no_delay),
+        "sign_out": lambda: _run_sign_out(args.no_delay),
         "check": cmd_check,
         "sync_holidays": cmd_sync_holidays,
     }
