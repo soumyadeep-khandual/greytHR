@@ -39,11 +39,19 @@ logger = logging.getLogger("greythr-automation")
 # ── core attendance flows ────────────────────────────────────────
 
 def _run_sign_in(skip_delay: bool):
-    """Sign-in: check holidays/leaves, apply jitter, then click."""
+    """Sign-in: check button state, holidays/leaves, apply jitter, then click."""
     logger.info("=== Sign In flow started ===")
 
     with GreytHRClient() as client:
         client.login()
+
+        # Check button state first (while still on dashboard)
+        if not client.is_signed_out():
+            logger.info("Already signed in — skipping")
+            send_discord("sign_in", False, reason="skipped: already signed in")
+            return
+
+        # Now scrape calendar data (navigates away from dashboard and back)
         holidays = client.get_holidays()
         leaves = client.get_approved_leaves()
 
@@ -54,11 +62,6 @@ def _run_sign_in(skip_delay: bool):
         if skip:
             logger.info("Skipping sign-in: %s", reason)
             send_discord("sign_in", False, reason=f"skipped: {reason}")
-            return
-
-        if not client.is_signed_out():
-            logger.info("Already signed in — skipping sign-in")
-            send_discord("sign_in", False, reason="skipped: already signed in")
             return
 
         if not skip_delay:

@@ -129,14 +129,14 @@ class GreytHRClient:
 
         self.page.click('button[type="submit"]')
         self.page.wait_for_load_state("networkidle")
-        logger.info("Login submitted — waiting for dashboard")
+        logger.info("Login submitted - waiting for dashboard")
 
         try:
             self.page.wait_for_selector("gt-attendance-info", timeout=20000)
-            logger.info("Dashboard loaded — attendance widget found")
+            logger.info("Dashboard loaded - attendance widget found")
         except Exception:
             self.page.screenshot(path="logs/login_debug.png")
-            logger.warning("Dashboard verification uncertain — screenshot saved")
+            logger.warning("Dashboard verification uncertain - screenshot saved")
 
     # ── attendance actions ────────────────────────────────────────
 
@@ -218,7 +218,7 @@ class GreytHRClient:
             logger.warning("JS fallback failed for '%s': %s", action_text, e)
 
         self.page.screenshot(path=f"logs/{action_text.lower().replace(' ', '_')}_debug.png")
-        logger.error("Could not find '%s' button — screenshot saved", action_text)
+        logger.error("Could not find '%s' button - screenshot saved", action_text)
         return False
 
     # ── holiday / leave scraping ─────────────────────────────────
