@@ -155,16 +155,7 @@ class GreytHRClient:
         return self._has_attendance_button("Sign In")
 
     def _has_attendance_button(self, text: str) -> bool:
-        """Check if an attendance button with the given text exists on the dashboard."""
-        for selector in [
-            f"gt-attendance-info gt-button button:has-text('{text}')",
-            f"gt-button button:has-text('{text}')",
-        ]:
-            try:
-                if self.page.locator(selector).count() > 0:
-                    return True
-            except Exception:
-                pass
+        """Check if an attendance button with the given text exists. Non-blocking JS check."""
         try:
             return self.page.evaluate(f"""
                 () => {{
