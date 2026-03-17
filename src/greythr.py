@@ -133,6 +133,8 @@ class GreytHRClient:
 
         try:
             self.page.wait_for_selector("gt-attendance-info", timeout=20000)
+            # Give shadow DOM buttons time to render inside the widget
+            self.page.wait_for_timeout(2000)
             logger.info("Dashboard loaded - attendance widget found")
         except Exception:
             self.page.screenshot(path="logs/login_debug.png")
@@ -155,47 +157,77 @@ class GreytHRClient:
         return self._has_attendance_button("Sign In")
 
     def _has_attendance_button(self, text: str) -> bool:
-        """Check if an attendance button with the given text exists. Non-blocking JS check."""
+        """Check if an attendance button with the given text exists inside gt-attendance-info.
+        Scoped to the attendance widget to avoid false positives from other gt-button elements."""
         try:
-            return self.page.evaluate(f"""
+            result = self.page.evaluate(f"""
                 () => {{
-                    for (const gtBtn of document.querySelectorAll('gt-button')) {{
-                        const btn = gtBtn.shadowRoot?.querySelector('button');
-                        if (btn && btn.textContent.trim() === '{text}') return true;
+                    // Scope search to the attendance widget only
+                    const widget = document.querySelector('gt-attendance-info');
+                    const roots = widget ? [widget] : [document];
+                    const found = [];
+
+                    for (const root of roots) {{
+                        for (const gtBtn of root.querySelectorAll('gt-button')) {{
+                            const btn = gtBtn.shadowRoot?.querySelector('button');
+                            if (btn) found.push(btn.textContent.trim());
+                        }}
+                        // Also walk shadow roots inside the widget
+                        if (root.shadowRoot) {{
+                            for (const gtBtn of root.shadowRoot.querySelectorAll('gt-button')) {{
+                                const btn = gtBtn.shadowRoot?.querySelector('button');
+                                if (btn) found.push(btn.textContent.trim());
+                            }}
+                        }}
                     }}
-                    return false;
+                    return {{ found: found, match: found.includes('{text}') }};
                 }}
             """)
-        except Exception:
+            logger.info("Attendance buttons found: %s | looking for '%s' → %s",
+                        result.get("found", []), text, result.get("match", False))
+            return result.get("match", False)
+        except Exception as e:
+            logger.warning("_has_attendance_button('%s') error: %s", text, e)
             return False
 
     def _click_attendance_button(self, action_text: str) -> bool:
         """Click Sign In / Sign Out inside the Shadow DOM attendance widget."""
 
-        # Strategy 1: Playwright locator (auto-pierces shadow DOM)
-        for selector in [
-            f"gt-attendance-info gt-button button:has-text('{action_text}')",
-            f"gt-button button:has-text('{action_text}')",
-        ]:
-            try:
-                btn = self.page.locator(selector)
-                if btn.count() > 0:
-                    btn.first.click()
-                    logger.info("Clicked '%s' via locator", action_text)
-                    self.page.wait_for_load_state("networkidle")
-                    return True
-            except Exception as e:
-                logger.debug("Locator failed for '%s': %s", action_text, e)
+        # Strategy 1: Playwright locator scoped to attendance widget (5s timeout)
+        try:
+            btn = self.page.locator(
+                f"gt-attendance-info gt-button button:has-text('{action_text}')"
+            )
+            btn.first.wait_for(state="visible", timeout=5000)
+            btn.first.click()
+            logger.info("Clicked '%s' via Playwright locator", action_text)
+            self.page.wait_for_load_state("networkidle")
+            return True
+        except Exception as e:
+            logger.debug("Locator strategy failed for '%s': %s", action_text, e)
 
-        # Strategy 2: JS shadow DOM traversal
+        # Strategy 2: JS shadow DOM traversal (scoped to attendance widget)
         try:
             clicked = self.page.evaluate(f"""
                 () => {{
-                    for (const gtBtn of document.querySelectorAll('gt-button')) {{
-                        const btn = gtBtn.shadowRoot?.querySelector('button');
-                        if (btn && btn.textContent.trim() === '{action_text}') {{
-                            btn.click();
-                            return true;
+                    const widget = document.querySelector('gt-attendance-info');
+                    const roots = widget ? [widget] : [document];
+                    for (const root of roots) {{
+                        for (const gtBtn of root.querySelectorAll('gt-button')) {{
+                            const btn = gtBtn.shadowRoot?.querySelector('button');
+                            if (btn && btn.textContent.trim() === '{action_text}') {{
+                                btn.click();
+                                return true;
+                            }}
+                        }}
+                        if (root.shadowRoot) {{
+                            for (const gtBtn of root.shadowRoot.querySelectorAll('gt-button')) {{
+                                const btn = gtBtn.shadowRoot?.querySelector('button');
+                                if (btn && btn.textContent.trim() === '{action_text}') {{
+                                    btn.click();
+                                    return true;
+                                }}
+                            }}
                         }}
                     }}
                     return false;
