@@ -83,7 +83,7 @@ All settings via environment variables (see `src/config.py`):
 | `SIGN_IN_JITTER_MINUTES` | `5` | Random delay before sign-in (minutes) |
 | `SIGN_OUT_JITTER_MINUTES` | `5` | Random delay before sign-out (minutes) |
 | `HEADLESS` | `true` | Run browser without GUI |
-| `SLOW_MO` | `100` | Delay between browser actions (ms) |
+| `SLOW_MO` | `300` | Delay between browser actions (ms) |
 | `TIMEOUT` | `30000` | Page/element timeout (ms) |
 
 ## Project Structure

@@ -28,5 +28,5 @@ HOLIDAYS_FILE = str(_ROOT / "config" / "holidays.json")
 
 # ── Browser ───────────────────────────────────────────────────────
 HEADLESS = os.getenv("HEADLESS", "true").lower() == "true"
-SLOW_MO = int(os.getenv("SLOW_MO", "100"))
+SLOW_MO = int(os.getenv("SLOW_MO", "300"))
 TIMEOUT = int(os.getenv("TIMEOUT", "30000"))

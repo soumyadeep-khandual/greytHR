@@ -1,17 +1,20 @@
 """
 Discord webhook notifier for greytHR automation.
-Sends rich embeds and log code blocks. Silently no-ops if webhook URL is unset.
+Sends rich embeds and log files as attachments. Silently no-ops if webhook URL is unset.
 """
 
 import json
 import logging
 import urllib.request
+import uuid
 from datetime import datetime
 from pathlib import Path
 
 from src.config import DISCORD_WEBHOOK_URL
 
 logger = logging.getLogger("greythr-automation")
+
+_USER_AGENT = "greytHR-automation/1.0"
 
 ACTION_LABELS = {
     "sign_in": "Sign In",
@@ -20,7 +23,12 @@ ACTION_LABELS = {
     "check": "Calendar Check",
 }
 
-_HEADERS = {"Content-Type": "application/json", "User-Agent": "greytHR-automation/1.0"}
+# Status presets: (colour, emoji, label)
+_STATUS = {
+    "success": (0x2ECC71, "\u2705", "Success"),
+    "skipped": (0xF1C40F, "\u23ED\uFE0F", "Skipped"),
+    "failed":  (0xE74C3C, "\u274C", "Failed"),
+}
 
 
 def send_discord(action: str, success: bool, reason: str = "", details: str = ""):
@@ -30,13 +38,8 @@ def send_discord(action: str, success: bool, reason: str = "", details: str = ""
 
     now = datetime.now()
     label = ACTION_LABELS.get(action, action)
-
-    if success:
-        color, emoji, status = 0x2ECC71, "\u2705", "Success"
-    elif reason.startswith("skipped"):
-        color, emoji, status = 0xF1C40F, "\u23ED\uFE0F", "Skipped"
-    else:
-        color, emoji, status = 0xE74C3C, "\u274C", "Failed"
+    key = "success" if success else ("skipped" if reason.startswith("skipped") else "failed")
+    color, emoji, status = _STATUS[key]
 
     fields = [
         {"name": "Action", "value": label, "inline": True},
@@ -48,22 +51,22 @@ def send_discord(action: str, success: bool, reason: str = "", details: str = ""
     if details:
         fields.append({"name": "Details", "value": details, "inline": False})
 
-    payload = json.dumps({"embeds": [{
-        "title": f"greytHR — {label}",
+    payload = {"embeds": [{
+        "title": f"greytHR - {label}",
         "color": color,
         "fields": fields,
         "footer": {"text": now.strftime("%A, %d %B %Y")},
-    }]}).encode()
+    }]}
 
     try:
-        _post(payload)
+        _post(json.dumps(payload).encode(), content_type="application/json")
         logger.info("Discord notification sent (%s)", status)
     except Exception as e:
-        logger.warning("Failed to send Discord notification: %s", e)
+        logger.warning("Discord notification failed: %s", e)
 
 
 def send_discord_log_file(log_file_path: str | Path, action: str = ""):
-    """Send the full log as code-block messages (auto-split at 2000 char limit)."""
+    """Send the log as a .txt file attachment (collapsible preview in Discord)."""
     if not DISCORD_WEBHOOK_URL:
         return
 
@@ -72,44 +75,46 @@ def send_discord_log_file(log_file_path: str | Path, action: str = ""):
         return
 
     try:
-        text = log_path.read_text(encoding="utf-8", errors="replace")
+        now = datetime.now()
         label = ACTION_LABELS.get(action, action)
-        header = f"**Log — {label}** ({datetime.now():%Y-%m-%d %H:%M})"
-
-        # Split into chunks that fit in Discord's 2000-char limit
-        chunks = _split_lines(text, max_chars=1900)
-        for i, chunk in enumerate(chunks):
-            prefix = f"{header}\n" if i == 0 else ""
-            _post_text(f"{prefix}```\n{chunk}```")
-
-        logger.info("Discord log sent as %d code block(s)", len(chunks))
+        body, content_type = _build_multipart(
+            message=f"**Log - {label}** ({now:%Y-%m-%d %H:%M})",
+            filename=f"log-{action}-{now:%Y%m%d-%H%M}.txt",
+            file_data=log_path.read_bytes(),
+        )
+        _post(body, content_type=content_type)
+        logger.info("Discord log sent as file attachment")
     except Exception as e:
-        logger.warning("Failed to send log to Discord: %s", e)
+        logger.warning("Discord log send failed: %s", e)
 
 
 # ── internal helpers ─────────────────────────────────────────────
 
-def _split_lines(text: str, max_chars: int) -> list[str]:
-    """Split text by lines into chunks no larger than max_chars."""
-    chunks, current = [], ""
-    for line in text.splitlines(keepends=True):
-        if len(current) + len(line) > max_chars and current:
-            chunks.append(current)
-            current = ""
-        current += line
-    if current:
-        chunks.append(current)
-    return chunks
-
-
-def _post_text(content: str):
-    """Send a plain text message to Discord."""
-    _post(json.dumps({"content": content}).encode())
-
-
-def _post(data: bytes):
-    """Low-level POST to the Discord webhook."""
-    req = urllib.request.Request(DISCORD_WEBHOOK_URL, data=data, headers=_HEADERS, method="POST")
-    with urllib.request.urlopen(req, timeout=10) as resp:
+def _post(data: bytes, content_type: str):
+    """POST to the Discord webhook."""
+    req = urllib.request.Request(
+        DISCORD_WEBHOOK_URL,
+        data=data,
+        headers={"Content-Type": content_type, "User-Agent": _USER_AGENT},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:
         if resp.status not in (200, 204):
             logger.warning("Discord returned status %d", resp.status)
+
+
+def _build_multipart(message: str, filename: str, file_data: bytes) -> tuple[bytes, str]:
+    """Build a multipart/form-data body with a text message and file attachment."""
+    boundary = uuid.uuid4().hex
+    enc = "utf-8"
+
+    body = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="content"\r\n\r\n'
+        f"{message}\r\n"
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+        f"Content-Type: text/plain; charset={enc}\r\n\r\n"
+    ).encode(enc) + file_data + f"\r\n--{boundary}--\r\n".encode(enc)
+
+    return body, f"multipart/form-data; boundary={boundary}"
