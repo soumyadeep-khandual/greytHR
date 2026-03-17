@@ -183,7 +183,7 @@ class GreytHRClient:
                     return {{ found: found, match: found.includes('{text}') }};
                 }}
             """)
-            logger.info("Attendance buttons found: %s | looking for '%s' → %s",
+            logger.info("Attendance buttons found: %s | looking for '%s' -> %s",
                         result.get("found", []), text, result.get("match", False))
             return result.get("match", False)
         except Exception as e:
