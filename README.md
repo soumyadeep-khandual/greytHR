@@ -68,7 +68,7 @@ The workflows run automatically:
 
 | Workflow | Schedule (UTC) | IST Equivalent |
 |---|---|---|
-| Sign In | Mon–Fri 03:30 | ~09:00 IST |
+| Sign In | Mon–Fri 02:30 | ~08:00 IST |
 | Sign Out | Mon–Fri 13:30 | ~19:00 IST |
 | Sync Holidays | Sunday 18:00 | ~23:30 IST |
 

@@ -2,9 +2,9 @@ name: "greytHR Sign In"
 
 on:
   schedule:
-    # Runs Mon-Fri at ~03:30 UTC (09:00 IST).
+    # Runs Mon-Fri at ~02:30 UTC (08:00 IST).
     # The Python script adds its own random jitter on top.
-    - cron: "30 3 * * 1-5"
+    - cron: "30 2 * * 1-5"
   workflow_dispatch: # Allow manual trigger
 
 env:
