@@ -1,11 +1,14 @@
 """
-Configuration — reads from .env locally, from GitHub Secrets in CI.
+Configuration - reads from .env locally, from GitHub Secrets in CI.
 """
 
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 
 load_dotenv()
+
+_ROOT = Path(__file__).resolve().parent.parent
 
 # ── greytHR portal ────────────────────────────────────────────────
 GREYTHR_URL = os.getenv("GREYTHR_URL", "https://yourcompany.greythr.com")
@@ -20,8 +23,8 @@ SIGN_IN_JITTER_MINUTES = int(os.getenv("SIGN_IN_JITTER_MINUTES", "5"))
 SIGN_OUT_JITTER_MINUTES = int(os.getenv("SIGN_OUT_JITTER_MINUTES", "5"))
 
 # ── Paths ─────────────────────────────────────────────────────────
-LOG_DIR = os.path.join(os.path.dirname(__file__), "..", "logs")
-HOLIDAYS_FILE = os.path.join(os.path.dirname(__file__), "..", "config", "holidays.json")
+LOG_DIR = str(_ROOT / "logs")
+HOLIDAYS_FILE = str(_ROOT / "config" / "holidays.json")
 
 # ── Browser ───────────────────────────────────────────────────────
 HEADLESS = os.getenv("HEADLESS", "true").lower() == "true"

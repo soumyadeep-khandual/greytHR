@@ -1,5 +1,5 @@
 """
-greytHR attendance automation — CLI entry point.
+greytHR attendance automation - CLI entry point.
 
 Usage:
     python -m src.main sign_in       # clock in
@@ -25,36 +25,44 @@ from src.notifier import send_discord, send_discord_log_file
 
 LOG_DIR_PATH = Path(LOG_DIR)
 LOG_DIR_PATH.mkdir(parents=True, exist_ok=True)
-
 log_file = LOG_DIR_PATH / f"{date.today():%Y-%m-%d}.log"
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    handlers=[logging.FileHandler(log_file), logging.StreamHandler(sys.stdout)],
+    handlers=[
+        logging.FileHandler(log_file, encoding="utf-8"),
+        logging.StreamHandler(sys.stdout),
+    ],
 )
 logger = logging.getLogger("greythr-automation")
 
 
 # ── core attendance flows ────────────────────────────────────────
 
+def _apply_jitter(jitter_minutes: int, skip_delay: bool):
+    """Sleep for a random duration up to jitter_minutes. No-op if skip_delay."""
+    if skip_delay:
+        return
+    delay = random.randint(0, jitter_minutes * 60)
+    logger.info("Jitter delay: %ds (%.1f min)", delay, delay / 60)
+    time.sleep(delay)
+
+
 def _run_sign_in(skip_delay: bool):
-    """Sign-in: check button state, holidays/leaves, apply jitter, then click."""
-    logger.info("=== Sign In flow started ===")
+    """Sign-in: check state -> holidays/leaves -> jitter -> click."""
+    logger.info("=== Sign In flow ===")
 
     with GreytHRClient() as client:
         client.login()
 
-        # Check button state first (while still on dashboard)
         if not client.is_signed_out():
-            logger.info("Already signed in — skipping")
+            logger.info("Already signed in - skipping")
             send_discord("sign_in", False, reason="skipped: already signed in")
             return
 
-        # Now scrape calendar data (navigates away from dashboard and back)
         holidays = client.get_holidays()
         leaves = client.get_approved_leaves()
-
         if holidays:
             update_holidays_cache(holidays)
 
@@ -64,15 +72,10 @@ def _run_sign_in(skip_delay: bool):
             send_discord("sign_in", False, reason=f"skipped: {reason}")
             return
 
-        if not skip_delay:
-            delay = random.randint(0, SIGN_IN_JITTER_MINUTES * 60)
-            logger.info("Random delay: %d s (%.1f min)", delay, delay / 60)
-            time.sleep(delay)
-
+        _apply_jitter(SIGN_IN_JITTER_MINUTES, skip_delay)
         client.page.goto(client.page.url, wait_until="networkidle")
-        success = client.sign_in()
 
-        if success:
+        if client.sign_in():
             logger.info("Sign-in successful")
             send_discord("sign_in", True)
         else:
@@ -81,26 +84,21 @@ def _run_sign_in(skip_delay: bool):
 
 
 def _run_sign_out(skip_delay: bool):
-    """Sign-out: only proceed if already signed in. No holiday/leave checks."""
-    logger.info("=== Sign Out flow started ===")
+    """Sign-out: check state -> jitter -> click. No holiday/leave checks."""
+    logger.info("=== Sign Out flow ===")
 
     with GreytHRClient() as client:
         client.login()
 
         if not client.is_signed_in():
-            logger.info("Not signed in — skipping sign-out")
+            logger.info("Not signed in - skipping sign-out")
             send_discord("sign_out", False, reason="skipped: not signed in")
             return
 
-        if not skip_delay:
-            delay = random.randint(0, SIGN_OUT_JITTER_MINUTES * 60)
-            logger.info("Random delay: %d s (%.1f min)", delay, delay / 60)
-            time.sleep(delay)
-
+        _apply_jitter(SIGN_OUT_JITTER_MINUTES, skip_delay)
         client.page.goto(client.page.url, wait_until="networkidle")
-        success = client.sign_out()
 
-        if success:
+        if client.sign_out():
             logger.info("Sign-out successful")
             send_discord("sign_out", True)
         else:
@@ -108,14 +106,14 @@ def _run_sign_out(skip_delay: bool):
             send_discord("sign_out", False, reason="button not found")
 
 
-# ── commands ─────────────────────────────────────────────────────
+# ── utility commands ─────────────────────────────────────────────
 
 def cmd_check():
     """Check whether today should be skipped (offline + live scrape)."""
-    logger.info("=== CALENDAR CHECK ===")
+    logger.info("=== Calendar Check ===")
 
     skip, reason = should_skip_today()
-    print(f"Skip today: {skip} — {reason}")
+    print(f"Skip today: {skip} - {reason}")
 
     try:
         with GreytHRClient() as client:
@@ -125,25 +123,25 @@ def cmd_check():
             if holidays:
                 update_holidays_cache(holidays)
             skip, reason = should_skip_today(holidays, leaves)
-            print(f"After live scrape → Skip today: {skip} — {reason}")
+            print(f"After live scrape -> Skip today: {skip} - {reason}")
     except Exception as e:
         logger.warning("Live scrape failed, using fallback: %s", e)
 
 
 def cmd_sync_holidays():
-    """Scrape holidays + leaves from greytHR and update the local cache."""
-    logger.info("=== SYNC HOLIDAYS ===")
+    """Scrape holidays + leaves and update the local cache."""
+    logger.info("=== Sync Holidays ===")
     with GreytHRClient() as client:
         client.login()
         holidays = client.get_holidays()
         leaves = client.get_approved_leaves()
         if holidays:
             update_holidays_cache(holidays)
-            msg = f"Synced {len(holidays)} holidays and {len(leaves)} leave dates"
+            msg = f"Synced {len(holidays)} holidays, {len(leaves)} leave dates"
             print(msg)
             send_discord("sync_holidays", True, details=msg)
         else:
-            print("No holidays scraped — check logs for details")
+            print("No holidays scraped - check logs")
             send_discord("sync_holidays", False, reason="no holidays found")
 
 
@@ -151,10 +149,7 @@ def cmd_sync_holidays():
 
 def main():
     parser = argparse.ArgumentParser(description="greytHR Attendance Automation")
-    parser.add_argument(
-        "action",
-        choices=["sign_in", "sign_out", "check", "sync_holidays"],
-    )
+    parser.add_argument("action", choices=["sign_in", "sign_out", "check", "sync_holidays"])
     parser.add_argument("--no-delay", action="store_true", help="Skip random jitter")
     args = parser.parse_args()
 
